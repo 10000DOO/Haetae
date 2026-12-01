@@ -42,8 +42,9 @@ final class ScanController {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let notifier: Notifier
     @ObservationIgnored private var scheduler: ScanScheduler?
-    /// 알림이 꺼져 있던 동안 못 보낸 것. 켜지면 한 번 보낸다 — 첫 실행에 권한을 정하기 전 첫 검사의 알림이 사라지지 않게.
-    @ObservationIgnored private var missedRiskAlert = false
+    /// 알림이 꺼져 있던 동안 못 보낸 새 위험 수. 켜지면 한 번 보낸다 — 첫 실행에 권한을 정하기 전 첫 검사의 알림이 사라지지 않게.
+    /// 지금 남은 위험 수로 세면 그사이 해결로 간 것(받아들인 새 자동 실행 항목 등)이 빠져 0건이 될 수 있다(WO-16 2단계 재리뷰 보안 M, Q91).
+    @ObservationIgnored private var missedRiskCount = 0
     @ObservationIgnored private var missedRebuildAlert = false
     @ObservationIgnored private var rebuildNotified = false
     @ObservationIgnored private var activationObserver: (any NSObjectProtocol)?
@@ -153,12 +154,12 @@ final class ScanController {
     }
 
     /// 늘 보낸다(스타일이 "없음"이어도 알림 센터에 남는다). 등록하지 못했으면(권한 없음, 알림 서버 응답 없음 — 5초 상한) 놓친 것으로
-    /// 남겨, 알림이 켜지면 한 번 다시 보낸다. 앞서 놓친 것이 있으면 아직 있는 위험 전체 수로 한 번만 보낸다(두 번 이어서 가지 않게).
+    /// 남겨, 알림이 켜지면 한 번 다시 보낸다. 앞서 놓친 것이 있으면 합친 수로 한 번만 보낸다(두 번 이어서 가지 않게).
     /// 권한 확인(`isEnabled`)은 여기서 하지 않는다 — 알림 서버가 멈추면 그것도 돌아오지 않아 검사가 멈춘다.
     private func alertRisks(count: Int) async {
-        let total = missedRiskAlert ? max(count, store.activeRisks.filter(\.isRisk).count) : count
-        missedRiskAlert = false
-        if !(await notifier.notifyRisks(count: total)) { missedRiskAlert = true }
+        let total = missedRiskCount + count
+        missedRiskCount = 0
+        if !(await notifier.notifyRisks(count: total)) { missedRiskCount = total }
     }
 
     /// 실행마다 알림은 한 번만(Q72).
@@ -174,15 +175,15 @@ final class ScanController {
         }
     }
 
-    /// 알림이 꺼졌다 켜지면 그동안 못 보낸 알림을 한 번 보낸다(아직 있는 위험 수 기준).
+    /// 알림이 꺼졌다 켜지면 그동안 못 보낸 알림을 한 번 보낸다(놓친 새 위험 수).
     /// 패널·설정 창이 열릴 때도 부른다 — 시스템 설정에서 알림을 켜고 돌아오면 다음 검사(최대 60분)까지 기다리지 않게(WO-55 설계 리뷰 L3).
     func refreshNotifications() async {
         notificationsEnabled = await notifier.isEnabled()
         guard notificationsEnabled else { return }
-        if missedRiskAlert {
-            missedRiskAlert = false
-            let count = risks.filter(\.isRisk).count
-            if count > 0, !(await notifier.notifyRisks(count: count)) { missedRiskAlert = true }
+        if missedRiskCount > 0 {
+            let count = missedRiskCount
+            missedRiskCount = 0
+            if !(await notifier.notifyRisks(count: count)) { missedRiskCount = count }
         }
         if missedRebuildAlert {
             missedRebuildAlert = false

@@ -1,0 +1,7 @@
+Executable=/Applications/Example.app/Contents/MacOS/updater
+Identifier=com.example.updater
+Format=app bundle with Mach-O universal (x86_64 arm64)
+Authority=Developer ID Application: Example Corp (ABCDE12345)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+TeamIdentifier=ABCDE12345

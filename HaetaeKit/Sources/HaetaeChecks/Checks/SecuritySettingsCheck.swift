@@ -474,8 +474,3 @@ extension SecuritySettingsCheck {
     }
 }
 
-extension ParsedValue {
-    fileprivate subscript(key: String) -> ParsedValue? {
-        if case .object(let object) = self { object[key] } else { nil }
-    }
-}

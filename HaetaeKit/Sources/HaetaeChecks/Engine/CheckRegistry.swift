@@ -3,5 +3,7 @@
 public enum CheckRegistry {
     public static let all: [any SecurityCheck] = [
         SecuritySettingsCheck(),
+        LaunchItemsCheck(),
+        OtherLaunchLocationsCheck(),
     ]
 }

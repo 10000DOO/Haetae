@@ -13,6 +13,32 @@ public enum ParsedValue: Sendable, Equatable {
     case object([String: ParsedValue])
 }
 
+/// 검사가 해석 결과를 읽을 때 쓰는 도우미. 타입이 다르면 nil — 공격자가 고른 plist라 값의 타입을 믿지 않는다.
+extension ParsedValue {
+    subscript(key: String) -> ParsedValue? {
+        if case .object(let object) = self { object[key] } else { nil }
+    }
+
+    var string: String? {
+        if case .string(let value) = self { value } else { nil }
+    }
+
+    var array: [ParsedValue]? {
+        if case .array(let value) = self { value } else { nil }
+    }
+
+    var object: [String: ParsedValue]? {
+        if case .object(let value) = self { value } else { nil }
+    }
+
+    /// 문자열 배열. 문자열이 아닌 항목이 섞이면 nil.
+    var strings: [String]? {
+        guard let values = array else { return nil }
+        let strings = values.compactMap(\.string)
+        return strings.count == values.count ? strings : nil
+    }
+}
+
 /// JSON은 처음 쓰는 WO-32가 중복 키 거부와 함께 더한다 — Foundation 해석기는 중복 키를 조용히 하나로 합친다(실측).
 public enum ParseFormat: String, Sendable {
     case plist

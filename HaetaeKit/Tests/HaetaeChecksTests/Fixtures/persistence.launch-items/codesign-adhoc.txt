@@ -1,0 +1,6 @@
+Executable=/Users/Shared/tool
+Identifier=tool-55554944
+Format=Mach-O thin (arm64)
+Signature=adhoc
+Info.plist=not bound
+TeamIdentifier=not set

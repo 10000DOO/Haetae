@@ -39,14 +39,19 @@ public enum SecretMasker {
         text.replace(#/(\bsshpass\s+(?:-[A-Za-z]\S{0,64}\s+){0,4}?-p\s*)(\S+)/#) { "\($0.output.1)\(placeholder)" }
         text.replace(#/(\bsecurity\s+add-\S{0,40}password\b[^\n]{0,256}?\s-w\s+)(\S+)/#) { "\($0.output.1)\(placeholder)" }
         text.replace(#/(\bhtpasswd\s+-[A-Za-z]{0,8}b[A-Za-z]{0,8}\s+\S+\s+\S+\s+)(\S+)/#) { "\($0.output.1)\(placeholder)" }
-        // `password=x`, `"token": "x"`, `--api-key x`. 이름 바로 뒤에 구분자가 와야 한다(`passwords`는 아니다).
-        text.replace(#/((?:password|passwd|pwd|token|secret|api[_\-]?key)["']?(?:\s*[=:]\s*|\s+))("[^"]*"|'[^']*'|\S+)/#.ignoresCase()) {
-            "\($0.output.1)\(placeholder)"
+        // `password=x`, `"accessToken": "x"`, `SECRET_KEY=x`, `--dbPassword x`. 이름(앞에 글자가 붙어도 — camelCase, 뒤 꼬리 `_KEY`도) 바로
+        // 뒤에 `=`·`:`가 오거나, 옵션 모양이면 공백 뒤 값. 앞이 `/`면 경로다(`/etc/passwd:`). 공백만 둔 값을 옵션 모양일 때만 보는 것은
+        // `token expired`·`htpasswd -b`·`/etc/passwd /tmp/x`가 증거라서(Q60) — 대신 문장 속 `password 값`은 놓친다(셸 기록은 WO-34에서).
+        text.replace(#/((?:^|[^\/])(?:password|passwd|pwd|token|secret|api[_\-]?key)[A-Za-z0-9_]{0,32}["']?\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/#.ignoresCase()) {
+            keepsValue(name: $0.output.1, value: $0.output.2) ? String($0.output.0) : "\($0.output.1)\(placeholder)"
+        }
+        text.replace(#/((?:^|\s)-{1,2}[A-Za-z0-9_\-]{0,64}?(?:password|passwd|pwd|token|secret|api[_\-]?key)[A-Za-z0-9_\-]{0,32}\s+)("[^"]*"|'[^']*'|\S+)/#.ignoresCase()) {
+            keepsValue(name: $0.output.1, value: $0.output.2) ? String($0.output.0) : "\($0.output.1)\(placeholder)"
         }
         // `PASS=x`·`DB_PASS=x`·`pass:x`(openssl). `pass`는 흔한 낱말 조각(`bypass`)이라 앞이 글자가 아니고 `=`·`:`가 붙을 때만.
         text.replace(#/((?:^|[^A-Za-z])pass["']?\s{0,8}[=:]\s{0,8})("[^"\n]*"|'[^'\n]*'|\S+)/#.ignoresCase()) { "\($0.output.1)\(placeholder)" }
         text.replace(#/[0-9A-Fa-f]{32,}/#) { _ in placeholder }
-        text.replace(#/[A-Za-z0-9+\/_\-]{32,}={0,2}/#) { looksEncoded($0.output) ? placeholder : String($0.output) }
+        text.replace(#/[A-Za-z0-9+\/_\-]{32,}={0,2}/#) { looksEncoded($0.output) && !looksLikePath($0.output) ? placeholder : String($0.output) }
         return text
     }
 
@@ -131,6 +136,16 @@ public enum SecretMasker {
         return masked
     }
 
+    /// 비밀이 아닌 값: 이름 꼬리가 file·path·dir이고 값이 경로 모양(`--token-file ~/.h/x`·`PASSWORD_FILE=/…` — 그 경로가 증거다), 셸의
+    /// 현재 폴더 `PWD=/…`(대문자 그대로, 앞에 붙은 것 없이 — `MYSQL_PWD`·ODBC `Pwd=`는 비밀번호다). 값 모양을 보지 않으면
+    /// `password_file=hunter2`가 샌다(Q60 재리뷰 L).
+    private static func keepsValue(name: Substring, value: Substring) -> Bool {
+        let letters = String(name.filter { $0.isLetter || $0.isNumber }).lowercased()
+        let pathLike = ["/", "~/", "./", "$HOME/", "${HOME}/"].contains(where: value.hasPrefix)
+        if pathLike, ["file", "path", "dir"].contains(where: letters.hasSuffix) { return true }
+        return name.drop(while: \.isWhitespace).hasPrefix("PWD=") && value.hasPrefix("/")
+    }
+
     /// 경로와 UUID를 가리지 않으려는 구분이다: 무작위 base64는 대문자·소문자·숫자가 섞여 있고 `/`로 시작하지 않는다.
     /// shortcut: `/`로 시작하는 base64 값과 한 종류 글자만 쓴 값은 놓친다, 실제 유출 사례가 나오면 엔트로피 계산으로 바꾼다.
     private static func looksEncoded(_ chunk: Substring) -> Bool {
@@ -139,4 +154,32 @@ public enum SecretMasker {
             && chunk.contains(where: \.isUppercase)
             && chunk.contains(where: \.isLowercase)
     }
+
+    /// 경로 조각(`…app/Contents/MacOS/remoting_me2me_host_service`, `Support/Vendor/Helper2App/…`)은 가리지 않는다 — `/`로 나눈 조각마다
+    /// 8자 이상이고 대문자·소문자·숫자가 섞였으며 글자 종류가 자주 바뀌면(CamelCase의 단어 시작은 빼고 4자에 1번 이상) 무작위로 본다.
+    /// `+`·`=`가 있으면 base64로 본다. 실측(Q60): 이 맥 자동 실행 경로 조각 78개 모두 통과, 실제 경로 조각 4.8만 개 중 1.7%만 가림,
+    /// 무작위 base64(`/` 포함) 5만 개 중 0.2%가 빠져나간다 — 이름 붙은 비밀(`token=` 등)은 위 규칙이 따로 가린다.
+    private static func looksLikePath(_ chunk: Substring) -> Bool {
+        guard chunk.contains("/"), !chunk.contains("+"), !chunk.contains("=") else { return false }
+        return !chunk.split(separator: "/").contains { part in
+            part.count >= 8 && looksEncoded(part) && kindChanges(part) * 4 >= part.count(where: { $0.isLetter || $0.isNumber })
+        }
+    }
+
+    /// 대문자·소문자·숫자 사이를 오간 횟수. 대문자 다음 소문자(단어 시작)는 세지 않는다.
+    private static func kindChanges(_ part: Substring) -> Int {
+        var changes = 0
+        var previous: Character.Kind?
+        for character in part {
+            let kind: Character.Kind? = character.isUppercase ? .upper : character.isLowercase ? .lower : character.isNumber ? .digit : nil
+            guard let kind else { continue }
+            if let previous, previous != kind, !(previous == .upper && kind == .lower) { changes += 1 }
+            previous = kind
+        }
+        return changes
+    }
+}
+
+private extension Character {
+    enum Kind { case upper, lower, digit }
 }
