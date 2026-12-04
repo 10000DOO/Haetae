@@ -109,6 +109,9 @@ public final class RiskStore {
         var restored = 0
         for summary in notified {
             if let existing = risks[summary.fingerprint], !unverified.contains(summary.fingerprint) || Self.matches(existing, summary) {
+                // 발견 시각은 대조하지 않으니(저장 정밀도가 달라 같은지 볼 수 없다) 파일 값 대신 데몬 값을 쓴다 — 오래된 것처럼 바꿔 둔
+                // 시각이 패널과 AI 안내 문서에 남지 않게(WO-58 보안 리뷰 L1).
+                if unverified.contains(summary.fingerprint) { risks[summary.fingerprint]?.finding.observedAt = summary.observedAt }
                 guard existing.resolvedAt != nil else { continue }
                 risks[summary.fingerprint]?.resolvedAt = nil
             } else {

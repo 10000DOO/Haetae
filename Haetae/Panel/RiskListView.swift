@@ -1,5 +1,6 @@
 import HaetaeAppCore
 import HaetaeShared
+import os
 import SwiftUI
 
 /// 위험 목록(WO-53 4·5번). 누르면 그 자리에서 펼친다(Q75 2번). 탐지에서 온 글(제목·이유·검사 ID·증거)은 `Text(verbatim:)`로만 그린다(D12).
@@ -178,6 +179,7 @@ private struct RiskDetail: View {
     let risk: Risk
     let verified: Bool
     @Binding var showsAllEvidence: Bool
+    @State private var saveError: String?
 
     private static let evidencePreviewLines = 8
 
@@ -195,6 +197,37 @@ private struct RiskDetail: View {
             }
             .font(.caption)
             evidence
+            // 확인된 항목만 — 확인 전 글은 같은 사용자가 바꿔 둘 수 있다(WO-58, Q71).
+            if verified {
+                Button("AI에게 맡길 안내 저장", systemImage: "square.and.arrow.down", action: saveGuide)
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .help("다운로드 폴더에 .md 파일로 저장해요. AI 대화창에 붙여 고치는 방법을 물어보세요.")
+                if let saveError {
+                    Label(saveError, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func saveGuide() {
+        do {
+            let url = try FixGuide.save(risk, in: .downloadsDirectory)
+            saveError = nil
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } catch {
+            Log.app.error("AI 안내 저장 실패 (\((error as NSError).domain, privacy: .public) \((error as NSError).code))")
+            // 다운로드 폴더는 개인정보 보호(TCC) 대상이라 거부하면 계속 실패한다 — 어디서 허용하는지 알려 준다.
+            let message = switch error {
+            case is FixGuide.UnsafeFolder: "다운로드 폴더가 다른 곳을 가리키는 링크라 저장하지 않았어요."
+            case let error as CocoaError where error.code == .fileWriteNoPermission:
+                "다운로드 폴더에 쓸 권한이 없어요. 시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더에서 Haetae를 허용해 주세요."
+            default: "저장하지 못했어요. 다운로드 폴더를 확인해 주세요."
+            }
+            saveError = message
+            AccessibilityNotification.Announcement(message).post()
         }
     }
 

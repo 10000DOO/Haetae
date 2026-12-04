@@ -36,3 +36,14 @@ public struct Risk: Codable, Sendable, Equatable {
 
     public var fingerprint: String { finding.fingerprint }
 }
+
+extension RiskLevel {
+    /// 패널·안내 문서에 쓰는 이름.
+    public var label: String {
+        switch self {
+        case .high: "높음"
+        case .medium: "중간"
+        case .low: "낮음"
+        }
+    }
+}

@@ -40,14 +40,6 @@ extension PanelHeadline.Tone {
 }
 
 extension RiskLevel {
-    var label: String {
-        switch self {
-        case .high: "높음"
-        case .medium: "중간"
-        case .low: "낮음"
-        }
-    }
-
     var color: Color {
         switch self {
         case .high: .red
