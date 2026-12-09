@@ -180,6 +180,7 @@ private struct RiskDetail: View {
     let verified: Bool
     @Binding var showsAllEvidence: Bool
     @State private var saveError: String?
+    @State private var copied = false
 
     private static let evidencePreviewLines = 8
 
@@ -199,10 +200,14 @@ private struct RiskDetail: View {
             evidence
             // 확인된 항목만 — 확인 전 글은 같은 사용자가 바꿔 둘 수 있다(WO-58, Q71).
             if verified {
-                Button("AI에게 맡길 안내 저장", systemImage: "square.and.arrow.down", action: saveGuide)
-                    .buttonStyle(.link)
-                    .font(.caption)
-                    .help("다운로드 폴더에 .md 파일로 저장해요. AI 대화창에 붙여 고치는 방법을 물어보세요.")
+                HStack(spacing: 14) {
+                    Button("AI에게 맡길 안내 저장", systemImage: "square.and.arrow.down", action: saveGuide)
+                        .help("다운로드 폴더에 .md 파일로 저장해요. AI 대화창에 붙여 고치는 방법을 물어보세요.")
+                    Button(copied ? "복사했어요" : "복사", systemImage: copied ? "checkmark" : "doc.on.doc", action: copyGuide)
+                        .help("같은 안내를 클립보드에 복사해요. AI 대화창에 바로 붙여 넣으세요.")
+                }
+                .buttonStyle(.link)
+                .font(.caption)
                 if let saveError {
                     Label(saveError, systemImage: "exclamationmark.triangle")
                         .font(.caption)
@@ -210,6 +215,14 @@ private struct RiskDetail: View {
                 }
             }
         }
+    }
+
+    /// 저장과 같은 내용(WO-58, 사용자 요청 2026-12-09).
+    private func copyGuide() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(FixGuide.markdown(for: risk), forType: .string)
+        copied = true
+        AccessibilityNotification.Announcement("안내를 클립보드에 복사했어요").post()
     }
 
     private func saveGuide() {
