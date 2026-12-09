@@ -1,6 +1,6 @@
 # Haetae — 로컬 LLM 보안 감시 메뉴바 앱 — 신규 개발
 
-> 상태: `구현중` · 갱신: 2026-12-01 · 브랜치: `main` · 다음 액션: WO-17(시스템 로그 검사)부터 — `SecretMasker`의 로그용 과잉 가림(Q60 남은 것)을 실제 로그 evidence로 함께 본다. WO-57(사용자 허용)은 이 맥의 높음 5건(사용자 도구 2·업체 데몬 3) 때문에 앞당길지 사용자와 정한다. Debug 데모 검사(WO-54)는 실제 검사가 들어오면 지운다(WO-56으로 정리 절차 없음). WO-53 화면은 새 빌드 설치 뒤 사용자가 7-2 R4로 본다. WO-14 실제 화면 확인(7-2 R3·R5·R4·R6)은 새 빌드를 `/Applications`에 root 소유로 설치한 뒤(사용자, sudo). Q49는 WO-45 전에 결정. Phase 1에서 남은 사용자 확인: 7-2 R16, R2·R12의 로그아웃 뒤 자동 실행(7-1 P1 등록 흐름의 로그아웃 항목과 함께) — 사용자 지시로 이것들을 남긴 채 Phase 2를 진행 중(검증 실패 표시는 P6로 옮김)(WO마다 별도 에이전트 리뷰) (테스트 WO는 `paseo-handoff`로 별도 에이전트)
+> 상태: `구현중` · 갱신: 2026-12-09 · 브랜치: `main` · 다음 액션: WO-18(숨은 실행 파일·수집 흔적 검사)부터 — 32자 이상 hex 가림(Q60)을 그 evidence로 다시 본다. WO-57(사용자 허용)은 이 맥의 높음 5건(사용자 도구 2·업체 데몬 3) 때문에 앞당길지 사용자와 정한다. WO-57(사용자 허용)은 이 맥의 높음 5건(사용자 도구 2·업체 데몬 3) 때문에 앞당길지 사용자와 정한다. Debug 데모 검사(WO-54)는 실제 검사가 들어오면 지운다(WO-56으로 정리 절차 없음). WO-53 화면은 새 빌드 설치 뒤 사용자가 7-2 R4로 본다. WO-14 실제 화면 확인(7-2 R3·R5·R4·R6)은 새 빌드를 `/Applications`에 root 소유로 설치한 뒤(사용자, sudo). Q49는 WO-45 전에 결정. Phase 1에서 남은 사용자 확인: 7-2 R16, R2·R12의 로그아웃 뒤 자동 실행(7-1 P1 등록 흐름의 로그아웃 항목과 함께) — 사용자 지시로 이것들을 남긴 채 Phase 2를 진행 중(검증 실패 표시는 P6로 옮김)(WO마다 별도 에이전트 리뷰) (테스트 WO는 `paseo-handoff`로 별도 에이전트)
 > 상태 단계(고정): `요구사항` → `설계` → `승인대기` → `구현중` → `검증중` → `완료`
 > ⚠️ 본문의 file:line은 드리프트할 수 있음 — 실행 전 반드시 심볼명으로 재확인할 것
 
@@ -1162,18 +1162,48 @@ sequenceDiagram
 - Q94 반영(2026-12-01, 1번): 사용자 폴더의 root 소유 plist도 다른 항목처럼 읽어 판정한다 — `SafeFileReader.read(…, acceptRootOwned:)`(그 사용자 권한으로 여는 것은 그대로, 주인이 그 사용자 또는 root). 사용자 권한 악성코드는 root 소유 파일을 만들 수 없고, 그 사용자가 읽을 수 있는 것만 그 사용자에게 간다. 그 사용자가 못 읽는 root 파일(하드링크 등)은 `EACCES` → "내용을 볼 수 없는 자동 실행 항목"(중간, partial로 두지 않음). 실측: 그 plist를 읽어 첫 실행 Finding 0건. 확인: 임시 패키지(재부팅으로 `/private/tmp`의 옛 임시 테스트가 지워져 scratchpad에 새로 만듦) 1개, `swift test` 43개, Haetae Debug·Release 성공. 몇 줄이라 재리뷰는 생략.
 
 ### WO-17: 검사 ① 시스템 로그 (`log.auth`, `log.xprotect`)
-- 상태: [~] 진행중 (Claude, 2026-12-02) — Q95~Q99 결정(모두 1번, 2026-12-04). Q96 실측 대기 · 의존: WO-11 · 충족: R1
+- 상태: [x] 완료 (2026-12-09) — Q95~Q99 결정(모두 1번), Q100 2번. 별도 에이전트 리뷰 2개(설계·보안)를 재리뷰 세 번까지 반영 — 마지막에 두 리뷰 모두 커밋 가능. 완료 판정: 설치한 root 데몬에서 "검사 7개 중 실패 0개, 19초"(5일 만의 첫 검사라 로그 24시간 읽음 — 상한 25초 안) · 의존: WO-11 · 충족: R1
 - 실측(2026-12-02, 이 맥, 사용자 권한 `log show --info --style ndjson`): 24시간 양이 프로세스·서브시스템만으로는 너무 많다 — loginwindow 9.8만 줄·112MB, TCC(`com.apple.TCC`) 18만 줄·224MB, authd 5천 줄·6MB. 좁힌 조건(authd는 `subsystem == "com.apple.Authorization" AND category == "authd"`, sudo는 `messageType == error`, XProtect는 `XPEvent.structured`)이면 24시간 563줄·772KB, 조건마다 1~2초. loginwindow의 메시지 검색(`eventMessage CONTAINS "_numFailedAuthAttempts"`)만 24시간 13초(6시간 5초) — 검사 전체 상한 25초에 걸린다.
   - authd: `Succeeded authorizing right '<right>' by client '<경로>' [pid] for authorization created by '<경로>' [pid] (…)`가 가려지지 않고 남는다(24시간 382건 — `system.preferences` 288·`com.apple.ServiceManagement.daemons.modify` 84·`system.login.screensaver` 6·`system.privilege.admin` 4). `system.privilege.admin` 4건은 모두 설치 프로그램(다운로드한 앱이 Gatekeeper `AppTranslocation` 임시 위치 `/private/var/folders/…/T/AppTranslocation/<UUID>/d/<앱>`에서 실행, client는 앱 자신과 `/usr/libexec/security_authtrampoline`) — 지금 위험 경로 규칙(`/private/var/folders/`)이면 정상 설치가 높음이 된다(Q95). 실패 기록은 보존 기간 안에 없어 형식을 못 봤다(Q96).
   - sudo: 보존 기간 안에 인증 실패 없음(형식 못 봄, Q96). 잠금 화면: loginwindow `-[LWScreenLock startUnlock:] | _numFailedAuthAttempts = N`(이 맥은 모두 0), authd `system.login.screensaver`의 성공 기록은 있음 — 실패가 어디에 어떤 모양으로 남는지 못 봄(Q96). sshd·screensharingd: 서비스가 꺼져 있어 0줄(Q97).
   - TCC: 요청이 `REQUEST: tccd_uid=…, sender_pid=…, function=…, msgID=…`·`AUTHREQ_ATTRIBUTION`·`AUTHREQ_SUBJECT`·`AUTHREQ_RESULT` 여러 줄로 나뉘어 msgID로 이어 붙여야 하고, 24시간 요청 3만여 건(Q98).
   - XProtect Remediator: 플러그인 24개, `{"caused_by":[],"execution_duration":…,"status_code":20,"status_message":"NoThreatDetected"}`(48건)과 `status_code` 0·`"Success"`(4건), 키는 늘 이 넷. 탐지 때 모양은 못 봤다(연구 문서 B3과 같음). 플러그인 이름은 `processImagePath`(`…/XProtect.app/Contents/MacOS/XProtectRemediator<이름>`).
   - authd는 root로 돌아 줄마다 사용자 구분이 없다(`userID` 0). 관리자 권한을 받은 앱 경로가 다른 사용자의 홈·임시 폴더일 수 있다(D29, Q99).
-- 수집: `/usr/bin/log show --start "<ctx.since 또는 15분 전>" --style ndjson --predicate <process·subsystem 기준>` — 인증(`process == "authd"`, sudo, loginwindow, sshd, screensharingd), TCC(`subsystem == "com.apple.TCC"`). XProtect Remediator는 `--info --last 24h --predicate 'subsystem == "com.apple.XProtectFramework.PluginAPI" AND category == "XPEvent.structured"'`. `--start` 범위 상한은 24시간, 출력 상한은 20MB.
-- 기준값: 없음(`needsBaseline = false`)
-- 지문: subject = 이벤트 종류 + 주체 경로, contentHash = 이벤트 시각을 시간 단위로 묶은 값
+- Q96 실측(2026-12-04, 사용자가 sudo·잠금 화면에서 한 번씩 틀림): sudo는 `/usr/bin/sudo`가 `<사용자> : 1 incorrect password attempt ; TTY=ttys001 ; PWD=… ; USER=root ; COMMAND=validate`(오류가 아닌 Default 수준 — `messageType == error`로는 놓친다). 잠금 화면은 loginwindow `-[LWDefaultScreenLockUI authFailWithMessage:numFailedAttempts:] | enter. INCORRECT password`(한 번 틀리면 `authFailWithMessage` 줄 4개 중 이것 하나), opendirectoryd `Authentication failed … ODErrorCredentialsInvalid`는 잠글 때·성공한 뒤에도 섞여 나와 세는 데 못 쓴다. 읽는 시간(24시간/2시간): sudo 2.0/1.3초, 잠금 화면(서브시스템·분류로 좁혀) 8.2/1.8초.
+- 구현(2026-12-04 — 리뷰 대기): `HaetaeChecks/Checks/LogAuthCheck.swift`(`log.auth`, 20초)·`LogXProtectCheck.swift`(`log.xprotect`, 15초), `CheckRegistry`에 등록. 둘 다 `/usr/bin/log show --style ndjson --info`(`ctx.runner`).
+  1. `log.auth`: 구간은 `ctx.since`(첫 실행 15분 전, 최대 24시간 — `--start @<유닉스시간>`). 종류 4개(관리자 권한 부여·sudo·잠금 화면·원격 로그인)를 따로 읽는다(리뷰 반영 2 — 차례로, 시간 예산 안에서. 15분 구간은 2초 안팎). predicate는 프로세스 이름으로 좁히고 줄마다 실제 실행 파일 경로(`processImagePath`)가 정해진 것인지 본다(T15 — 이름만 같은 가짜 프로세스의 로그를 버린다).
+  2. 관리자 권한 부여: `Succeeded authorizing right 'system.privilege.admin' by client '<경로>' [pid] for authorization created by '<경로>' [pid] …`를 탐욕적으로 잘라 두 경로를 모두 판정(경로 안의 `'`로 글을 옮겨도 둘 다 본다), 해석 못 한 줄은 중간. osascript·Script Editor(패턴 팩이 더할 수 있음)·숨김 경로·임시·공유 폴더 → 높음, `AppTranslocation` → 중간(Q95). 보이는 경로는 다른 사용자 홈·임시 폴더를 가리고 이름만(Q99), 다운로드 앱은 무작위 폴더 이름을 뺀다. 지문 subject `admin:<앱 이름>`, contentHash 시간 단위.
+  3. 비밀번호 틀림: sudo(사용자·터미널·횟수, 다른 사용자 이름은 "다른 사용자"), 잠금 화면, 원격 로그인(Q97 — 알려진 OpenSSH `Failed password … from <주소>`·`Invalid user … from`과 화면 공유 `Authentication: FAILED … Viewer Address:`, 합성 픽스처만). 같은 종류가 한 시간 안에 기준(패턴 팩 `authFailureThreshold`, 기본 5, 2~50) 이상이면 중간 — subject `authfail:<종류>`, contentHash 시간 단위.
+  4. 읽은 사건을 기준값에 24시간 기억해 다음 검사에도 같은 지문으로 남긴다(Q91과 같은 취지 — 로그 사건은 다음 구간에 없어 알림을 못 본 사용자가 놓친다). 같은 구간을 다시 읽어도 하나로 합치고(사건 전체가 같으면), 최대 2,000건. 못 읽은 종류는 옛 사건을 그대로 두고 partial(`baselineKeepsUnseen`). 기준값은 ack 뒤 확정이라(D24) ack 전에 다음 검사가 돌면 그 구간의 사건 기억이 빠질 수 있다(알림은 이미 갔다 — 앱은 검사마다 바로 ack).
+  5. `log.xprotect`: 늘 최근 24시간(`--last 24h`, 약 2초), 기준값 없음 — 같은 사건은 24시간 같은 지문(`xprotect:<플러그인>` + 로그 시각)이고 창에서 빠지면 해결. 실행 파일이 XProtect.app/Contents/MacOS 바로 아래가 아니면 버린다(T15, SIP가 지키는 곳). `caused_by`가 있거나 상태가 위협·치료를 말하면 높음, `NoThreatDetected`·`Success`가 아닌 처음 보는 상태는 낮음.
+  6. JSON은 Apple의 `log`가 만든 것이라 데몬에서 필요한 칸(`eventMessage`·`processImagePath`·`timestamp`)만 `JSONDecoder`로 읽는다(사용자 파일이 아니라 해석 서비스를 쓰지 않는다 — 공격자는 메시지 글만 고른다). XProtect 메시지 안의 JSON은 `JSONSerialization`.
+  7. Q60 남은 것(로그용 과잉 가림): 이 검사들은 원문 로그를 evidence에 넣지 않아(해석한 값만) 해당 없음 — 새 evidence는 `SecretMasker`에서 가려지는 것이 없다(임시 테스트).
+  8. 픽스처(합성 — 이 맥 줄 구조에 이름·경로·ID를 바꿈): `Fixtures/log.auth/`(authd 관리자 권한 7줄 — 가짜 실행 파일·깨진 줄 포함, sudo 7줄, 잠금 화면 4줄, 원격 3줄), `Fixtures/log.xprotect/xpevent.ndjson`(정상 2·탐지 1·처음 보는 상태 1·가짜 실행 파일 2).
+  9. 확인: 임시 패키지 11개(관리자 권한 판정·가리기, 시간 단위 틀림 세기, 24시간 기억·중복·만료·구간 시작, 패턴 팩, XProtect 판정·가짜 버림, evidence 가림 0, 이 맥 실측 — 24시간에 sudo 1·잠금 화면 1, XProtect 0건), `swift test` 43개, Haetae Debug·Release 성공.
+- 리뷰 반영(2026-12-04, 설계 Medium 2·Low 8, 보안 Medium 3·Low 3 — High 없음, 내장 서브에이전트 2개):
+  1. 같은 사건 두 번 세기(설계 M1, 실측): 로그 시각의 소수 초가 기준값(`JSONWire`, 초 단위)에 저장되며 사라져 같은 줄을 다시 읽으면 다른 사건이 됐다(sudo 3번이 6번 → 거짓 알림). 사건마다 로그 시각 원문(`stamp`)을 두고 같음은 그것으로 본다. 픽스처에 소수 초.
+  2. 시간(설계 M2, 실측): `CommandRunner`는 데몬에 하나이고 명령을 하나씩 돌려 "동시 읽기"가 실제로는 차례였다(24시간 15초, 바쁘면 검사 상한 20초를 넘어 검사 전체가 실패하고 다음에도 24시간을 읽는다). 차례로 읽되 17초 예산 안에서 종류마다 남은 시간만큼만 기다리고, 넘으면 그 종류만 못 본 것(partial). 싼 것부터, 가장 느린 잠금 화면은 마지막. predicate는 `process == "<이름>" AND processImagePath == "<경로>"` — 경로만 걸면 잠금 화면 24시간이 11초로 느려진다(이름이 먼저면 8초). 이 맥 24시간 차례 읽기 12.8초.
+  3. 가짜 로그로 출력 상한 채우기(보안 M1·설계 L6, 실측): predicate에 실제 실행 파일 경로를 넣어 이름만 같은 가짜 프로세스의 줄이 출력에 들어오지 않는다(XProtect는 `processImagePath BEGINSWITH "…/XProtect.app/Contents/MacOS/"`). 그래도 상한에 걸리면 "인증 로그가 너무 많아 다 읽지 못함"(중간, 일부러 쏟아낸 것일 수 있음)을 따로 낸다.
+  4. 관리자 권한 판정 피하기(보안 M2·L1·설계 L3, 실측): 메시지를 `'`로 나눠 `/`로 시작하는 조각을 모두 판정하고 가장 위험한 것(`Event.hit`)으로 — 경로에 `'`를 넣어 위험 경로를 가운데로 옮겨도, 줄바꿈을 넣어도 잡는다. `AppTranslocation`은 `/private/var/folders/<..>/<..>/T/AppTranslocation/<UUID>/d/<앱>.app` 정확한 모양만(흉내 낸 `/tmp/AppTranslocation/…`는 높음). 사용자 폴더(`/Users/…`, 공유 폴더 빼고)의 앱이 관리자 권한을 받으면 중간(osacompile 애플릿 — 이름은 바꿀 수 있다). 같은 사용자는 자기 `$TMPDIR` 안에 정확한 모양을 만들 수 있다 — 그래도 중간으로 알린다(남는 위험). 요청 앱의 서명 확인은 root가 사용자 파일을 `codesign`에 넘기는 일이라(T23) 하지 않는다.
+  5. 밀어내기(보안 M3, 실측): 관리자 권한 사건(500건)과 비밀번호 틀림(2,000건)을 따로 기억 — 틀림을 쏟아 높음을 밀어내지 못한다.
+  6. 비밀번호 틀림은 한 시간 넘게 끊기지 않은 묶음마다 밀어 가는 한 시간 창의 최대 횟수로 센다(정시 경계에 나눠 피하던 것, 설계 L2·보안 의견). 지문은 묶음의 첫 사건 시각이라 묶음이 이어지는 동안 다시 알리지 않는다. 한 시간에 4번씩 쉬며 이어 가는 느린 대입은 잡지 않는다(남는 위험 — sudo·잠금 화면은 OS가 늦춘다).
+  7. 그 밖: 관리자 권한 지문에 수준을 넣음(같은 이름이 더 위험한 곳에서 오면 다시 알림, 설계 L1). 해석하지 못한 줄은 원문 대신 고정 문구(설계 L4·보안 L2). XProtect `caused_by` 경로도 다른 사용자 폴더면 가림, `/Users/Shared`는 가리지 않음(보안 L2). 원격 주소는 끝의 ` from <주소> port <N>`에서(사용자 이름에 ` from …`을 넣어 바꿔치던 것, 보안 L3·설계 L5). 사건 글은 200자로 자르고, 기준값을 못 읽으면 빈 기억으로 시작해 partial(설계 L5 — throw하면 검사가 영영 실패). XProtect 처음 보는 상태는 중간(설계 L7), 구간은 마지막 성공부터(최소 24시간, 최대 7일).
+  8. 남긴 것: 저장 실패와 pending 가득 참이 겹치면 사건 기억을 잃는다(설계 L8 — `CheckRunner` shortcut 주석 갱신). `dscl . -authonly` 대입은 이 검사 밖(WO-30 계정·인증). 로그 저장소를 쏟아 진짜 기록을 밀어내거나 `log show`를 늦추는 것은 막지 못한다(T14·T15). 실제 root 데몬에서의 24시간 읽기 시간은 설치 뒤 7-1에서.
+  9. 확인: 임시 패키지 12개(픽스처 판정·가리기·원문 없음, `'`·흉내 낸 임시 위치·사용자 폴더 애플릿·줄바꿈·안전한 앱, 수준 다른 같은 이름, 정시 경계 8번·느린 대입, 원격 주소 바꿔치기, 저장했다 읽어도 한 번만 셈, 24시간 기억·만료, 틀림 2,500건에도 높음 유지, 상한 넘침 Finding, 구간 시작, XProtect 판정·원인 가리기, evidence 가림 0, 이 맥 24시간 — sudo 1·잠금 화면 1, 12.8초).
+- 재리뷰 반영(2026-12-04, 지난 Medium 5건 모두 닫힘 — 두 리뷰가 같은 새 Medium을 짚음):
+  1. 비밀번호 틀림 알림 되풀이·억누르기(설계 재리뷰 M·보안 L-b, 실측): 지문이 묶음의 첫 사건이라, 첫 사건이 24시간 만료·2,000건 상한으로 빠질 때마다 지문이 바뀌어 같은 대입을 검사마다 다시 알렸다(5분마다 30시간 대입 → 25번). 반대로 미끼 5번 뒤 천천히 이어 가며 몰아치면 같은 지문이라 다시 알리지 않았다. 알림(`Baseline.alerts` — 종류·기준을 처음 넘은 사건 시각 원문·처음·마지막 시각·최대 횟수)을 따로 기억: 밀어 가는 한 시간 창이 기준 이상이 되면 시작, 기준 아래가 한 시간 넘게 이어지면 끝, 새로 시작하는 알림이 기억한 알림과 한 시간 안에 이어지면 그 지문을 그대로 쓴다. 끝난 알림은 마지막 사건부터 24시간 보인다.
+  2. 읽기 예산이 엔진이 준 시간을 몰랐다(설계 재리뷰 L): `CheckContext.budget`(엔진이 `min(timeout, 전체에서 남은 시간)`으로 채움, 기본 nil)을 더하고, 읽기는 `min(17초, budget − 3초)` 안에서. 앞 검사가 오래 걸려도 검사 전체 실패가 아니라 partial.
+  3. XProtect `caused_by`가 구조 있는 값이면 통째로 글로 바뀌어 경로가 가려지지 않았다(보안 L-c): 안의 글을 하나씩 꺼내 한 줄로, 경로는 `displayPath`.
+  4. 남는 위험(보안 L-a): `/Applications`(관리자 그룹이 쓸 수 있다)·`/opt/homebrew`·`/usr/local`·외장 볼륨에 둔 애플릿이 관리자 권한을 받으면 위치로는 잡지 못한다 — 서명을 보려면 root가 같은 사용자가 바꿀 수 있는 파일을 `codesign`에 넘겨야 해서(T23, Q92) 하지 않는다. 사용자 세션 실행(WO-26 `SessionRunner`)이 생기면 그쪽에서 서명을 본다. 사용자 폴더 앱을 중간으로 보는 것은 Q95에 없던 규칙이라 Q100으로 묻는다.
+  5. 확인: 임시 패키지 13개(새: 15분 검사·기준값 저장·읽기 흉내 — 5분마다 30시간·20초마다(상한)·미끼+느린 이어 가기+몰아침·드문 실패+몰아침), 이 맥 24시간 차례 읽기 15.5초.
+- 짧은 재리뷰(2026-12-04, 두 리뷰 모두 커밋 가능 — 지난 지적 닫힘, 15분 검사 흉내로 5분마다 30시간 25번→1번 확인) 반영: 열어 둔 알림 뒤에 몰아친 대입은 규모 단계(`log2(최대 횟수/기준)`, 기준의 2·4·8배…)를 지문에 넣어 다시 알린다 — 알림 수는 규모의 로그만큼이라 시간에 비례해 늘지 않는다(보안 L). 늦게 기록된 앞선 사건으로 시작이 앞당겨져도 같은 알림(설계 L). 틀림 기억 상한은 종류마다 1,000건(다른 종류를 쏟아 첫 탐지를 밀어내지 못하게, 보안 의견). XProtect 위협은 `caused_by` 항목 수로(빈 객체 `[{}]`도 위협, 보안 의견). 남긴 것: 한 시간 넘게 쉬었다 몰아치기를 되풀이하면 몰아칠 때마다 알린다(종류마다 시간당 1번이 상한 — 설계 의견). 확인: 임시 패키지 14개.
+- Q100 반영(2026-12-04, 2번): 사용자 폴더(`/Users/…`, 공유 폴더 빼고)의 앱이 관리자 권한을 받으면 낮음 — 알리지 않고 패널에만("사용자 폴더의 앱이 관리자 권한을 받음"). 숨김 경로면 그대로 높음.
+- 설치 실측(2026-12-09): root 데몬 "검사 7개 중 실패 0개, 보냄 1건, 19초". `log.auth`·`log.xprotect` 0건(24시간 안에 기준을 넘는 틀림·탐지 없음). 보낸 1건은 Q94로 읽게 된 은행 보안 프로그램 plist의 "새 자동 실행 항목"(중간 — 24시간 뒤 받아들임), 전의 "주인이 맞지 않음"은 해결. 평소 15분 구간의 검사 시간은 아직 재지 않음(7-1 P2에서).
+- 수집(처음 계획 — 실제는 아래 "구현"·"리뷰 반영"): `/usr/bin/log show --start "<ctx.since 또는 15분 전>" --style ndjson --predicate <process·subsystem 기준>` — 인증(`process == "authd"`, sudo, loginwindow, sshd, screensharingd). TCC 요청 반복은 WO-28로 옮김(Q98). XProtect Remediator는 `--info --last 24h --predicate 'subsystem == "com.apple.XProtectFramework.PluginAPI" AND category == "XPEvent.structured"'`. `--start` 범위 상한은 24시간, 출력 상한은 20MB.
+- 기준값: `log.auth`는 읽은 사건 24시간 기억(아래 구현 4), `log.xprotect`는 없음
+- 지문: 아래 구현 2·3·5
 - 규칙: 3-5 ① — 인증 실패 임계값(패턴 팩, 초기값 5), osascript·Script Editor·숨김 경로가 `system.privilege.admin`을 받으면 높음, XProtect 탐지 1건 이상이면 높음
-- 메모: authd 메시지 형식은 연구 문서 B1 기준이며, 이 맥 최근 1시간에서는 확인하지 못했다(8장)
+- 메모: authd 메시지 형식은 실측으로 확인했다(아래 "실측")
 - WO-11 리뷰: 상한에 걸리거나 pending에서 탐지를 버린 실행은 `lastSuccess`를 갱신하지 않아 다음 실행이 더 긴 구간을 다시 읽는다 — `log show` 출력이 `CommandRunner` 바이트 상한에 걸려 잘리면 `partial: true`로 알린다(가장 새 이벤트가 잘린다). 저장 실패와 pending 가득 참이 겹친 경우의 `lastSuccess` 순서(`CheckRunner`의 `shortcut:`)도 이때 다시 본다.
 
 ### WO-18: 검사 A 숨은 실행 파일·수집 흔적·이름 위장 (`artifacts.hidden-executables`, `artifacts.staging`, `artifacts.apple-impersonation`)
@@ -1209,6 +1239,7 @@ sequenceDiagram
   8-6. WO-15에서 저장소 밖 임시 테스트로 확인한 것(옮겨 온다, 픽스처는 저장소 `Fixtures/system.security-settings/`): 출력 해석(SIP 켜짐·꺼짐·일부 해제, Gatekeeper, FileVault 켜짐·꺼짐·암호화 중·해제 중("is On" 다음 줄), 방화벽 State 0·1·2, XProtect 검사·버전·설치일, `mdmclient` full·reduced·root 아님·따옴표 값, boot-args, kext 두 길(이 맥·aux 이름 무시·aux가 전체를 냄·aux 빔·Intel 시스템 묶음·비면 확인 못 함), 업데이트 plist 없는 키 기본값), 판정(깨끗한 맥 0건, 첫 실행 정책 — 방화벽·FileVault·업데이트 확인/다운로드 낮음, SIP·Gatekeeper·XProtect 검사·보안 데이터/업데이트 설치·서명된 볼륨 높음, 높음은 기준값에 안 들어감, 켜짐→꺼짐 높음이 다시 켤 때까지·같은 지문·켜면 해결, 업데이트 켜짐→꺼짐 높음, 부팅 보안·boot-args(대소문자)·라이브러리 검증·kext·XProtect 31일, SIP 일부 해제 다른 지문, 못 읽은 값은 기준값 유지), 패턴 팩(더하기만·빈 목록·틀린 값·날짜 1~90), 이 맥 실제 명령(확인 못 함은 root가 아닌 `mdmclient`뿐, 방화벽 낮음만), 해석 서비스 없으면 던짐, 엔진 `baselineKeepsUnseen`(partial이어도 합친 기준값 저장, 표시가 없으면 안 함). WO-19는 "`baselineKeepsUnseen`을 쓰는 검사는 못 읽은 항목의 기준값을 바꾸지 않는다" 공통 시험을 둔다(WO-15 보안 재리뷰 의견).
   8-7. WO-16에서 저장소 밖 임시 테스트로 확인한 것(옮겨 온다, 픽스처는 저장소 `Fixtures/persistence.launch-items/` — 합성 plist 5개·`codesign` 출력 5개): 폴더 나열(`SafeFileReader.list` — 사용자 권한·root 폴더 규칙·`daemon` 소유·링크·잘림), `verifyRootFile`(누구나 읽기·그룹 쓰기 거부·바로 위 폴더), `readRootOnly` 허용 목록, `read(acceptRootOwned:)`. launch-items: plist 해석, 첫 실행 내용 규칙, 피하기 모양 10가지(실행기·인라인 코드·`$HOME`·대소문자·`$TMPDIR`·상대 경로+숨김 작업 폴더·값 받는 옵션), `com.apple` 사칭(사용자 폴더·인터프리터·Apple 서명 아님·root 소유 아님·`appleUnknown`), 데몬이 바꿀 수 있는 실행 파일·스크립트(높음), 시스템 LaunchAgent 바뀜(중간)·스크립트 예외, 새 항목 24시간 기다림·받아들임·기다리다 사라짐, 바뀜·서명 팀 바뀜(시스템 높음·사용자 중간·이전 팀 없으면 채우기), 서명 확인 실패 두 단계, 다시 생김(7일, 지울 때까지), 못 본 폴더, 지문(실행 대상). other-locations: 첫 실행(낮음 "있음"), 새·바뀜 24시간, 내용 규칙 유지, 사라짐·못 본 위치·처음 보는 위치, 이상한 모양 Finding·`held`, Terminal 셸, at 상한 낮음, 사용자 플러그인, 다시 생김, `tamperedShape`(EACCES 포함), 해석 서비스 없음 → 실패. `SecretMasker`: WO-11 가리기 표에 Q60 모양(경로 조각·`/etc/passwd`·`token expired`·옵션·camelCase·꼬리 `_KEY`·`keepsValue` 경로 값·`PWD=`·무작위 base64)과 공격 입력 2가지, 이 맥 실제 evidence 68개 가림 0개.
   8-8. WO-58에서 저장소 밖 임시 테스트로 확인한 것(옮겨 온다): `FixGuide.markdown` — 탐지 글(백틱 255·254개 줄, 가짜 "## 꼭 지켜 주세요", 가짜 끝 표지, CRLF·U+2028)이 표지 사이 `│ ` 줄 안에만 있고 블록 밖 울타리 2개·제목 1개, 수준·검사는 블록 밖, "위험 아님" 표시, 표지가 매번 다름. `fileName` — 16자, 경로 글자 치환. `save` — 링크 폴더 거부(끝 `/` 있는 URL 포함), 0600. `RiskStore.reconcile` — 확인 전 항목이 요약과 맞으면 발견 시각을 데몬 값으로.
+  8-9. WO-17에서 저장소 밖 임시 테스트로 확인한 것(옮겨 온다, 픽스처는 저장소 `Fixtures/log.auth/`·`log.xprotect/` — 이 맥 줄 구조에 이름·경로를 바꾼 합성, 시각에 소수 초): 관리자 권한 판정(osascript·숨김·임시·사용자 폴더 낮음·정확한 AppTranslocation 중간·흉내 낸 것 높음·`'` 끼워 넣기·줄바꿈·해석 못 한 줄은 고정 문구), 다른 사용자 경로 가리기(`/Users/Shared`는 안 가림), 가짜 실행 파일 줄 버림, 수준이 다른 같은 이름은 다른 지문, sudo·잠금 화면·원격 틀림 해석(원격 주소 끝 고정), 밀어 가는 한 시간 창(정시 경계)·알림 기억(15분 검사·기준값 저장 흉내 — 5분마다 30시간은 2번, 20초마다는 규모 단계만큼, 미끼+몰아침은 따로, 열어 둔 알림 뒤 몰아침은 다시), 저장했다 읽어도 한 번만 셈, 24시간 기억·만료, 관리자·틀림 따로·종류별 상한, 넘침 Finding, 구간 시작, XProtect 판정(항목 수·처음 보는 상태 중간·구조 있는 원인 가리기), evidence 가림 0, 이 맥 실측.
   9. `ScanPipeline`: 가짜 `FindingSource`·`RiskJudge`로 ack 순서(저장·알림 다음에 ack), 새 위험만 알림, 오류 뒤 다음 주기에 회복
   10. `ScanScheduler`·`AppSettings`: 주기 상·하한, 일시정지 자동 만료·메모리에만·벽시계 무관, 바꾸면 스케줄러가 깨어남(가짜 Clock)
   11. `RiskStore`: 파일 권한 0600, 30일 정리
@@ -1291,6 +1322,7 @@ sequenceDiagram
 
 ### WO-28: 검사 ⑥ 권한 TCC (`privacy.tcc`)
 - 상태: [ ] 대기 · 의존: WO-11 · 충족: R1
+- Q98(1번, WO-17에서 옮김): 3-5 ①의 "osascript가 AppleEvents·문서 폴더 권한을 반복 요청(높음)"을 이 WO에서 본다. TCC 로그는 24시간 224MB이고 요청 하나가 `REQUEST`·`AUTHREQ_ATTRIBUTION`·`AUTHREQ_SUBJECT`·`AUTHREQ_RESULT` 여러 줄(msgID로 이어 붙임)로 나뉜다(WO-17 실측) — TCC.db 변화와 함께, 좁힌 조건으로.
 - Q42: 사용자 `TCC.db`(sqlite)·plist 해석은 `ctx.parser`(WO-47·48)로 한다. sqlite 모드는 이 WO가 WO-47 방식대로 추가한다. 해석 자식은 샌드박스 안이라(WO-52, 8장 "해석 자식") `sqlite3_open_v2`로 파일을 못 연다 — stdin으로 받은 바이트를 `sqlite3_deserialize(…, SQLITE_DESERIALIZE_READONLY)`로 메모리에 올려 조회한다(2026-11-24 설계 리뷰 실측: 조회까지 됨). WAL 파일에만 있는 최근 변경이 빠지는지는 확인하지 못했다 — 이 WO에서 먼저 잰다.
 - 수집: `/Library/Application Support/com.apple.TCC/TCC.db`(root+FDA), 호출 사용자 `~/Library/Application Support/com.apple.TCC/TCC.db`, `MDMOverrides.plist`, `~/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist`. 사용자 `TCC.db`는 `ctx.parser`의 sqlite 모드로(Q42), 시스템 `TCC.db`(root 소유·root 전용 폴더)는 `/usr/bin/sqlite3 -readonly -json`(절대 경로)으로 읽고, 둘 다 `PRAGMA table_info`로 열 이름을 확인한 뒤 조회한다. FDA가 없으면 "전체 디스크 접근 필요" Finding을 높음으로 낸다.
 - 지문: subject = service + client, contentHash = auth_value + 대상 cdhash
@@ -1609,6 +1641,7 @@ sequenceDiagram
   7. 확인: 임시 패키지 5개(백틱 255·254개 줄·가짜 제목·가짜 끝 표지·CRLF·U+2028이 모두 `│ ` 줄 안, 블록 밖 울타리 2개·제목 1개, 위험 아님, 표지가 매번 다름, 파일 이름 16자, 링크 폴더 거부·0600, 발견 시각 덮기), `swift test` 43개, Haetae Debug 성공·경고 0.
 - 보안 재리뷰(2026-12-04, M1·M2·L1 닫힘 — cmark·marked로 13가지 다시 시도, 원문 CR·U+2028/2029·U+0085·NUL 포함): 남은 L2 — `URL.downloadsDirectory`는 `/`로 끝나 lstat도 링크를 따라가 폴더 확인을 통과했다. 끝의 `/`를 떼고 확인한다(`FixGuide.save`). 확인: 끝이 `/`인 링크 폴더 URL도 `UnsafeFolder`(임시 패키지 5개). 의견으로 남긴 것: 확인·쓰기·0600 설정 사이의 경쟁(같은 사용자 악성코드가 이겨도 사용자 파일 하나가 0600이 되는 정도).
 - 설계 재리뷰(2026-12-04, Low 1·3·4·의견 2 닫힘): 같은 링크 폴더 문제(끝 `/`)를 짚음 — 위에서 고침. 다운로드 폴더를 링크로 다른 디스크에 옮긴 사용자는 늘 거부되므로 그 경우 "다운로드 폴더가 다른 곳을 가리키는 링크라 저장하지 않았어요"를 따로 보인다. 확인과 쓰기 사이에 폴더를 바꿔치기하는 경쟁은 막지 못한다(남는 위험 — 얻는 것은 이름이 정해진 `.md` 하나). 문서 앞부분(16자·`│ ` 방식)과 7-2 R4 확인 항목을 맞춤.
+- 복사 버튼(2026-12-09, 사용자 요청): 저장 버튼 옆에 "복사" — 같은 안내(`FixGuide.markdown`)를 클립보드에 넣고 "복사했어요"로 바뀌며 VoiceOver에 알린다. 클립보드는 다른 앱도 읽을 수 있지만 저장 파일과 같은 내용이다(비밀은 데몬이 이미 가림). 몇 줄이라 재리뷰는 생략. 설치 실측(2026-12-09): 사용자가 패널에서 저장해 다운로드 폴더에 `.md`가 생긴 것을 확인.
 
 ## 7. 검증 계획
 
@@ -1696,7 +1729,7 @@ sequenceDiagram
 - [ ] R17 (P5): 활성 상태 보기에서 Haetae를 강제 종료하면 곧 다시 뜨고, "N분 동안 검사하지 못했어요"가 보인다
 - [ ] R15 (P5·P6): 패턴 버전이 올라간 팩을 배포하면 하루 안에(또는 앱 재시작 때) 패널 ⑥이 바뀐다. 앱 새 버전을 배포하면 업데이트 창이 뜨고 닫거나 건너뛸 수 없다(설치는 관리자 암호). 업데이트 전까지 패널에 "업데이트 필요"(높음)가 보이고 검사는 계속된다
 - [ ] R8 (P6): 다른 맥에서 `.pkg`를 더블클릭해 설치하면 경고 없이 설치되고 `/Applications/Haetae.app`의 소유자가 root다
-- [ ] R4 (WO-58): 확인된 위험 항목을 펼쳐 "AI에게 맡길 안내 저장"을 누르면 `~/Downloads`에 `.md`가 생기고 Finder가 그 파일을 선택한다. 처음이면 다운로드 폴더 허용 창이 뜰 수 있다 — 허용하지 않으면 패널에 "시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더" 안내가 보이고, VoiceOver가 그 문구를 읽는다. 확인 전 항목에는 버튼이 없다
+- [x] R4 (WO-58): 확인된 위험 항목을 펼쳐 "AI에게 맡길 안내 저장"을 누르면 `~/Downloads`에 `.md`가 생기고 Finder가 그 파일을 선택한다. 처음이면 다운로드 폴더 허용 창이 뜰 수 있다 — 허용하지 않으면 패널에 "시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더" 안내가 보이고, VoiceOver가 그 문구를 읽는다. 확인 전 항목에는 버튼이 없다 — 사용자 확인 2026-12-09(저장). 허용 창 거부 때 안내 문구·VoiceOver와 복사 버튼은 아직 못 봄
 - [ ] R9: 이 맥(macOS 27, Apple Silicon)에서 동작. macOS 15 실기기·VM 확인은 가능하면 P6에서
 
 ## 8. 주의사항 (누적)
@@ -1874,6 +1907,7 @@ sequenceDiagram
 | Q97 | 원격 로그인(sshd·screensharingd) 실패 (WO-17) | 이 맥은 두 서비스가 꺼져 있어 로그가 0줄 — 형식을 볼 수 없다. 켜는 것 자체는 WO-38(원격 접근)이 잡는다. 1) 알려진 OpenSSH 형식(`Failed password for … from <IP>`, `Invalid user …`)으로 넣고 합성 픽스처로만 시험, Claude 추천 / 2) WO-38로 옮김 | 1번 (2026-12-04) |
 | Q98 | osascript가 AppleEvents·문서 폴더 권한을 반복 요청 (3-5 ①, WO-17 실측) | TCC 로그는 24시간 224MB이고 요청 하나가 여러 줄(msgID로 이어 붙여야 함)로 나뉜다. 검사 시간 상한(25초) 안에 매번 읽기 어렵다. 1) WO-28(TCC 검사)로 옮겨 TCC.db 변화와 함께 본다, Claude 추천 / 2) 여기서 좁힌 조건으로 구현 | 1번 (2026-12-04) |
 | Q99 | 관리자 권한 부여 기록의 사용자 범위 (D29, WO-17 실측) | authd는 root로 돌아 기록에 사용자 구분이 없다 — 다른 사용자가 받은 관리자 권한도 보인다. 관리자 권한은 맥 전체에 영향을 준다. 1) 모두 보이되 경로가 다른 사용자의 홈·임시 폴더면 그 부분을 가리고 앱 이름만, Claude 추천 / 2) 호출 사용자 것으로 보이는 것만(경로가 그 사용자 홈·시스템 경로) | 1번 (2026-12-04) |
+| Q100 | 사용자 폴더(`~/Applications`·`~/Downloads` 등)의 앱이 관리자 권한을 받으면 알릴지 (WO-17 보안 리뷰 M2) | Q95에는 없던 규칙이다. AppleScript로 만든 애플릿은 이름을 osascript가 아닌 것으로 바꿀 수 있어 위치로 잡는 수밖에 없다. 정상 앱이 사용자 폴더에서 관리자 권한을 받는 일은 드물다. 1) 중간(한 번 알림), Claude 추천 / 2) 낮음(패널에만) / 3) 보지 않음 | 2번 (2026-12-04) — 낮음 |
 
 ## 10. 작업 로그 (append-only)
 
@@ -2207,3 +2241,9 @@ sequenceDiagram
 - 알아낸 것: 변화 감지를 곧바로 받아들이면 알림이 꺼져 있거나 못 본 사용자는 모르고 지나간다 — 24시간 보이게 둔다(Q91). root 도구에 경로를 넘기면 공격자가 고른 파일을 root가 해석한다 — 실행 대상은 `verifyRootFile`을 통과한 것만, 실행기·인터프리터 스크립트까지 본다. 위치를 링크·FIFO·권한으로 막는 것은 "못 본 것"이 아니라 Finding이다. 업체 데몬이 `root:admin 775` 실행 파일을 root로 돌리는 것이 이 맥에 실제로 있다(관리자 계정 악성코드가 sudo 없이 root를 얻는 길).
 - 바뀐 결정: Q45·Q86~Q94 추가·결정, WO-57(사용자 허용) 신설, 8장 "검사를 쓸 때" 끝(24시간 기다림·받아들이지 않는 것·이상한 모양·root 도구에 넘기기), WO-19 8-7.
 - 남은 것: WO-17부터(Q60의 로그용 과잉 가림 포함). WO-57을 앞당길지(이 맥 높음 5건이 지울 때까지 남는다). 7-1 P2 실제 데몬 확인(별도 에이전트), Q49(WO-45 전), Q40(WO-26 전), Phase 1 사용자 확인 2개. 32자 이상 hex 가림은 WO-18·29(sha256·cdhash evidence)에서 다시 본다, 문장 속 `password 값`은 WO-34(셸 기록)에서.
+
+### 2026-12-09 — Claude (WO-17 검사 ① 시스템 로그, WO-58 AI 안내 저장)
+- 한 일: WO-17 — 이 맥 로그를 실측해(양·시간·실제 형식, 사용자가 sudo·잠금 화면에서 한 번씩 틀려 줌) Q95~Q100을 정하고 `log.auth`·`log.xprotect`를 만들었다. 설계·보안 리뷰를 재리뷰 세 번까지 반영(같은 사건 두 번 세기, 데몬에서 차례로 도는 `log show`와 시간 예산, 가짜 로그로 출력 채우기, `'`·흉내 낸 임시 위치로 판정 피하기, 밀어내기, 알림 되풀이·억누르기). 엔진에 `CheckContext.budget`을 더했다. WO-58 — 사용자 요청으로 위험 항목을 AI에게 맡길 안내(.md) 저장과 복사(`FixGuide` — 프롬프트 주입에 대비해 탐지 글은 줄마다 `│ `와 무작위 표지로 감쌈).
+- 알아낸 것: 로그는 아무 프로세스나 남길 수 있어 predicate에 실제 실행 파일 경로를 넣어야 한다(`process == 이름 AND processImagePath == 경로` — 경로만 걸면 느리다). sudo 실패는 오류가 아닌 Default 수준이다. 로그 사건은 다음 구간에 없으니 알림을 못 본 사용자를 위해 기억이 필요하고, 그 기억의 지문은 사건이 만료돼도 바뀌지 않게 따로 둬야 한다. 데몬의 `CommandRunner`는 명령을 하나씩 돌린다. cmark는 울타리 길이를 255에서 자른다.
+- 바뀐 결정: Q95~Q100 추가·결정(Q98은 WO-28로), WO-58 신설, 8장 "검사를 쓸 때"는 그대로(로그 검사 주의는 WO-17 본문), WO-19 8-8·8-9, 7-2 R4(WO-58) 확인.
+- 남은 것: WO-18부터. WO-57을 앞당길지. 7-1 P2 실제 데몬 확인(15분 구간 검사 시간 포함). `/Applications` 애플릿의 관리자 권한(서명은 WO-26 `SessionRunner` 뒤). WO-58 복사 버튼·허용 창 거부 문구는 다음 설치 때 확인.
