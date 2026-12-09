@@ -1,0 +1,4 @@
+{"timestamp": "2026-12-04 13:00:01.864199+0900", "processImagePath": "/usr/libexec/sshd-session", "eventMessage": "Failed password for invalid user admin from 192.0.2.10 port 50000 ssh2", "subsystem": "", "category": "", "messageType": "Default", "processID": 75501}
+{"timestamp": "2026-12-04 13:00:02.987656+0900", "processImagePath": "/usr/libexec/sshd-session", "eventMessage": "Invalid user test from 192.0.2.11 port 50001", "subsystem": "", "category": "", "messageType": "Default", "processID": 75501}
+{"timestamp": "2026-12-04 13:00:03.111113+0900", "processImagePath": "/System/Library/CoreServices/RemoteManagement/screensharingd.bundle/Contents/MacOS/screensharingd", "eventMessage": "Authentication: FAILED :: User Name: N/A :: Viewer Address: 192.0.2.12 :: Type: VNC DES", "subsystem": "", "category": "", "messageType": "Default", "processID": 75501}
+{"count": 0, "finished": 1}

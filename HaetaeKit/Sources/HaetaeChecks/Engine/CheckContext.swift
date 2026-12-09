@@ -16,4 +16,7 @@ public struct CheckContext: Sendable {
     public let parser: IsolatedParser
     /// 이 검사가 마지막으로 성공한 시각. 로그 검사는 이 뒤만 본다.
     public let since: Date?
+    /// 이번 실행에서 이 검사가 받은 시간(`CheckRunner`가 `min(timeout, 전체에서 남은 시간)`으로 준다). 넘기면 검사 전체가 실패하니,
+    /// 오래 걸리는 검사는 이 안에서 일부만 보고 partial로 끝낸다(WO-17). nil이면 `timeout`.
+    public var budget: Duration? = nil
 }

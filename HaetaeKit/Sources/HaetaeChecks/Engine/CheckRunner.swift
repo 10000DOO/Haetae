@@ -232,7 +232,8 @@ public actor CheckRunner {
                 guard budget > .zero else { throw CheckFailure.timeout }
                 let ctx = CheckContext(
                     baseline: stored, isFirstRun: firstRun, patterns: pack.checks[check.id] ?? .object([:]),
-                    user: user, reader: reader, runner: runner, parser: parser, since: await ledger.lastSuccess(checkID: check.id, uid: uid)
+                    user: user, reader: reader, runner: runner, parser: parser, since: await ledger.lastSuccess(checkID: check.id, uid: uid),
+                    budget: budget
                 )
                 // 가리기 시간은 남은 시간을 남은 검사와 나눈 몫의 절반까지 — 검사가 늘어도 앞 검사의 가리기가 뒤 검사의 시간을 먹지
                 // 않고, 검사 자체와 실행 끝의 저장에도 시간이 남게(나누기만 하면 검사 14개 실측에서 25초 상한을 다 썼다).
@@ -382,8 +383,9 @@ public actor CheckRunner {
             )
             storage.append(finding)
             outgoing = await ledger.filterNew([finding], uid: uid, protecting: Self.protectedCheckIDs)
-            // shortcut: 여기서 버린 검사는 pending 기준값만 치우고 `lastSuccess`는 이미 갱신됐다(저장 실패와 pending 가득 참이 겹칠 때만),
-            // 로그 검사(WO-17)가 들어오면 이 순서를 다시 본다.
+            // shortcut: 여기서 버린 검사는 pending 기준값만 치우고 `lastSuccess`는 이미 갱신됐다(저장 실패와 pending 가득 참이 겹칠 때만).
+            // 로그 검사(`log.auth`)는 그 구간의 사건 기억을 잃는다(다시 읽지 않는다) — 드문 겹침이라 받아들였다(WO-17 설계 리뷰 L8), 실제로
+            // 생기면 여기서 버린 검사의 `lastSuccess`를 되돌린다.
             for checkID in outgoing.droppedChecks { try? baseline.discardPending(checkID: checkID, uid: uid) }
         }
         resolved += await ledger.resolved(current: Set(storage.map(\.fingerprint)), succeededChecks: [Self.storageCheckID], uid: uid)

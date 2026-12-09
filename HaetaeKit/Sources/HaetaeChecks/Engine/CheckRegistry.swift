@@ -5,5 +5,7 @@ public enum CheckRegistry {
         SecuritySettingsCheck(),
         LaunchItemsCheck(),
         OtherLaunchLocationsCheck(),
+        LogAuthCheck(),
+        LogXProtectCheck(),
     ]
 }
